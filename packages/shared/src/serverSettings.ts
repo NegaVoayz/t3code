@@ -447,6 +447,7 @@ export function applyServerSettingsPatch(
     usageModelAliases: usageModelAliasesPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
+    setProjectMcpServer: projectMcpServer,
     rememberCodexMcpToolApproval,
     revokeCodexMcpToolApprovals,
     setAgentMcpServerOff,
@@ -756,12 +757,14 @@ export function applyServerSettingsPatch(
     providerHealthRefreshInterval: resolvedBackgroundActivity.providerHealthRefreshInterval,
     backgroundActivityProfile: resolvedBackgroundActivity.profile,
   };
-  const nextWithReplacements = removeProjectMcpServer
+  const projectServer =
+    projectMcpServer ?? (removeProjectMcpServer && { ...removeProjectMcpServer, server: null });
+  const nextWithReplacements = projectServer
     ? setProjectMcpServer(
         updated,
-        removeProjectMcpServer.projectId,
-        removeProjectMcpServer.name,
-        null,
+        projectServer.projectId,
+        projectServer.name,
+        projectServer.server,
       )
     : updated;
   if (!selectionPatch) {

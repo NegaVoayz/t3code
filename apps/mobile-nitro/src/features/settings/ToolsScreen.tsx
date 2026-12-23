@@ -30,6 +30,7 @@ import {
   projectMcpServerConfigs,
   removeMcpServer,
   removeMcpServerCopy,
+  saveMcpServerPatch,
   type McpServerCommands,
   type McpServerFailure,
   type McpServerSource,
@@ -278,6 +279,12 @@ function EnvironmentTools(props: {
             canEdit={canChange}
             editDisabledReason={writeDisabledReason}
             lockedReason={lockedReason}
+            {...(props.target.serverConfig.environment.capabilities.projectMcpServerEdits
+              ? {
+                  onEdit: (name, config) =>
+                    openForm({ kind: "edit", name, config, projectId: project.id }),
+                }
+              : {})}
             run={run}
           />
         );
@@ -637,9 +644,10 @@ function McpServerRow(props: {
         onPress: () =>
           void busyWhile(() =>
             props.run(
-              saveCommand(environmentId, {
-                mcpServers: { [server.name]: { ...config, enabled: true } },
-              }),
+              saveCommand(
+                environmentId,
+                saveMcpServerPatch(server.name, { ...config, enabled: true }, project?.id),
+              ),
             ),
           ),
         primary: true,

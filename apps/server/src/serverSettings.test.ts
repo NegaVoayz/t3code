@@ -1634,6 +1634,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         },
       });
 
+      // A client edits one server with its secret redacted; the secret and the other servers stay.
+      const edited = {
+        enabled: true,
+        transport: {
+          ...linear.transport,
+          url: "https://mcp.linear.app/v2",
+          headers: [
+            { name: "Authorization", value: "", sensitive: true, valueRedacted: true as const },
+          ],
+        },
+      };
+      const { projectSettingsOverrides } = yield* serverSettings.updateSettings({
+        setProjectMcpServer: { projectId: project, name: "linear", server: edited },
+      });
+      const after = projectSettingsOverrides[project]?.mcpServers;
+      assert.deepStrictEqual(after?.docs, { enabled: false });
+      const transport = after?.linear?.transport;
+      assert.isTrue(transport?.type === "http" && transport.url === edited.transport.url);
+      assert.strictEqual(
+        transport?.type === "http" ? transport.headers[0]?.value : undefined,
+        "Bearer lin-secret",
+      );
+
       const removal = { removeProjectMcpServer: { projectId: project, name: "linear" } };
       yield* serverSettings.updateProjectMcpServer(project, "docs", null);
       const removed = yield* serverSettings.updateSettings(removal);

@@ -2,8 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   draftProblemCopy,
   draftProblemSection,
+  EVERY_AGENT_NOTE,
   keepsSavedValue,
   newVariableDraft,
+  PROJECT_AGENTS_NOTE,
+  siblingServerNames,
   STARTUP_HINT,
   STARTUP_LABEL,
   VARIABLE_REFERENCE_HINT,
@@ -42,8 +45,9 @@ type FormSection = ReturnType<typeof draftProblemSection>;
 const useMcpServerEditor = () => useAtomValue(mcpServerEditorAtom);
 
 const useServerNames = (editor: Editor) =>
-  Object.keys(
-    useAtomValue(serverEnvironment.settingsValueAtom(editor.environmentId))?.mcpServers ?? {},
+  siblingServerNames(
+    useAtomValue(serverEnvironment.settingsValueAtom(editor.environmentId)),
+    editor.mode,
   );
 
 // UIKit can't present the sign-in sheet while this one slides away.
@@ -155,7 +159,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
           footer={[
             mode.kind === "import"
               ? m(msg("Every agent gets it from T3 Code. The agent's own config stays as it is."))
-              : m(msg("Every agent in this environment gets it.")),
+              : m(mode.kind === "edit" && mode.projectId ? PROJECT_AGENTS_NOTE : EVERY_AGENT_NOTE),
             ...(mode.kind === "import" && mode.server.dropped.length > 0
               ? [
                   m(

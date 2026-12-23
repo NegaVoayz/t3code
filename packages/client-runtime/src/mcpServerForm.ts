@@ -5,17 +5,30 @@ import {
   type McpServerTransport,
   type McpServerVariable,
 } from "@t3tools/contracts/agentTools";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import { mcpServerStartsEagerly } from "@t3tools/shared/agentTools";
 import { isWebUrl } from "@t3tools/shared/url";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 
 import type { AtomCommandResult } from "./state/runtime.ts";
-import type { McpServerCommands } from "./toolsSettings.ts";
+import {
+  projectMcpServerConfigs,
+  saveMcpServerPatch,
+  type McpServerCommands,
+} from "./toolsSettings.ts";
 
 /** What the form was opened for: a new server, a saved one, or one from an agent's own config. */
 export type McpServerFormMode =
   | { readonly kind: "add" }
-  | { readonly kind: "edit"; readonly name: string; readonly config: McpServerConfig }
+  | {
+      readonly kind: "edit";
+      readonly name: string;
+      readonly config: McpServerConfig;
+      /** Set for one project's own server; the environment's otherwise. */
+      readonly projectId?: ProjectId | undefined;
+    }
   | { readonly kind: "import"; readonly name: string; readonly server: AgentMcpServer };
 
 /** An environment variable or header being edited. */
@@ -64,10 +77,23 @@ export const newVariableDraft = (): McpVariableDraft => ({
   sensitive: true,
 });
 
-/** `eagerServers` holds the names the environment starts with every Claude session. */
+/** The names of the saved servers the form's belongs with: a project's own, or the environment's. */
+export const siblingServerNames = (
+  settings: ServerSettings | null,
+  mode: McpServerFormMode,
+): ReadonlyArray<string> =>
+  Object.keys(
+    mode.kind === "edit" && mode.projectId !== undefined
+      ? projectMcpServerConfigs(settings, mode.projectId)
+      : (settings?.mcpServers ?? {}),
+  );
+
+export const EVERY_AGENT_NOTE = msg("Every agent in this environment gets it.");
+export const PROJECT_AGENTS_NOTE = msg("Only agents working in this project get it.");
+
 export function initialDraft(
   mode: McpServerFormMode,
-  eagerServers: ReadonlyArray<string>,
+  settings: ServerSettings | null,
 ): McpServerDraft {
   switch (mode.kind) {
     case "add":
@@ -75,7 +101,7 @@ export function initialDraft(
     case "edit":
       return {
         ...draftOf(mode.name, mode.config.transport),
-        eager: eagerServers.includes(mode.name),
+        eager: settings !== null && mcpServerStartsEagerly(settings, mode.projectId, mode.name),
       };
     case "import":
       return draftOf(mode.name, mode.server.transport);
@@ -358,14 +384,22 @@ export async function saveServerDraft(
         ? { enabled: mode.server.sources.some((source) => source.disabled !== true) }
         : undefined,
   );
+  const projectId = mode.kind === "edit" ? mode.projectId : undefined;
   const previous = mode.kind === "edit" ? mode.config.transport : undefined;
   if (
     previous?.type === "http" &&
     (config.transport.type !== "http" || config.transport.url !== previous.url)
   ) {
-    const result = await signOut({ server: name });
+    const result = await signOut({
+      server: name,
+      ...(projectId === undefined ? {} : { removingFrom: projectId }),
+    });
     if (result._tag === "Failure") return { name, config, result };
     if (!hasServer(name)) return { name, config, result: null };
+  }
+  if (projectId !== undefined) {
+    const server = draft.kind === "stdio" ? { ...config, eager: draft.eager } : config;
+    return { name, config, result: await save(saveMcpServerPatch(name, server, projectId)) };
   }
   return {
     name,

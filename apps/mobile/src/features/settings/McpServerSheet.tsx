@@ -4,11 +4,14 @@ import {
   draftProblem,
   draftProblemCopy,
   draftProblemSection,
+  EVERY_AGENT_NOTE,
   initialDraft,
   isBlankVariable,
   keepsSavedValue,
   newVariableDraft,
+  PROJECT_AGENTS_NOTE,
   saveServerDraft,
+  siblingServerNames,
   STARTUP_HINT,
   STARTUP_LABEL,
   takenServerNames,
@@ -59,11 +62,11 @@ export function McpServerSheet(props: {
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, quiet);
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, quiet);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const names = Object.keys(settings?.mcpServers ?? {});
+  const names = siblingServerNames(settings, mode);
   const startup = mcpStartupChoice(
     useAtomValue(serverEnvironment.configValueAtom(environmentId))?.managedPolicy,
   );
-  const [draft, setDraft] = useState(() => initialDraft(mode, settings?.eagerMcpServers ?? []));
+  const [draft, setDraft] = useState(() => initialDraft(mode, settings));
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -107,10 +110,10 @@ export function McpServerSheet(props: {
       signOut: (input) => signOut({ environmentId, input }),
       save: (patch) => updateSettings({ environmentId, input: { patch } }),
       hasServer: (server) =>
-        Object.hasOwn(
-          appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.mcpServers ?? {},
-          server,
-        ),
+        siblingServerNames(
+          appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)),
+          mode,
+        ).includes(server),
       canSetStartup: startup === "editable",
     });
     if (result === null) {
@@ -219,7 +222,9 @@ export function McpServerSheet(props: {
             footer={[
               mode.kind === "import"
                 ? gt`Every agent gets it from T3 Code. The agent's own config stays as it is.`
-                : gt`Every agent in this environment gets it.`,
+                : m(
+                    mode.kind === "edit" && mode.projectId ? PROJECT_AGENTS_NOTE : EVERY_AGENT_NOTE,
+                  ),
               ...(mode.kind === "import" && mode.server.dropped.length > 0
                 ? [
                     gt`T3 Code doesn't keep these settings: ${{ settings: mode.server.dropped.join(", ") }}.`,

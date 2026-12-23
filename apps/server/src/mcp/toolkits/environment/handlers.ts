@@ -230,7 +230,8 @@ const projectServerEntry = Effect.fn("EnvironmentToolkit.projectServerEntry")(fu
   projectId: ProjectId | undefined,
 ) {
   if (server.command !== undefined || server.url !== undefined) {
-    return yield* mcpServerConfig(server, existing, projectId);
+    const config = yield* mcpServerConfig(server, existing, projectId);
+    return existing?.eager === undefined ? config : { ...config, eager: existing.eager };
   }
   if (server.args !== undefined || server.env !== undefined || server.headers !== undefined) {
     return yield* invalid(

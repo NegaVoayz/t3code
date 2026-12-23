@@ -1,10 +1,13 @@
 import {
   draftProblem,
   draftProblemCopy,
+  EVERY_AGENT_NOTE,
   initialDraft,
   keepsSavedValue,
   newVariableDraft,
+  PROJECT_AGENTS_NOTE,
   saveServerDraft,
+  siblingServerNames,
   STARTUP_HINT,
   STARTUP_LABEL,
   takenServerNames,
@@ -15,7 +18,8 @@ import {
 } from "@t3tools/client-runtime/mcp-server-form";
 import { mcpStartupChoice } from "@t3tools/client-runtime/tools-settings";
 import type { AgentMcpServer, McpServerConfig } from "@t3tools/contracts/agentTools";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -46,8 +50,6 @@ import { toastManager } from "../ui/toast";
 /** Adding, editing and importing an environment's MCP servers, which every agent there gets. */
 export function useMcpServerDialog(options: {
   readonly environmentId: EnvironmentId;
-  /** The environment's server names. */
-  readonly names: ReadonlySet<string>;
   /** After a server is added, by hand or from an agent's config. */
   readonly onAdded?: (name: string, config: McpServerConfig) => void;
 }) {
@@ -71,7 +73,6 @@ export function useMcpServerDialog(options: {
             key={session.id}
             mode={session.mode}
             environmentId={options.environmentId}
-            names={options.names}
             {...(options.onAdded === undefined ? {} : { onAdded: options.onAdded })}
             // A save that finishes after this dialog was replaced leaves the new one open.
             onClose={() => setSession((current) => (current?.id === session.id ? null : current))}
@@ -82,7 +83,8 @@ export function useMcpServerDialog(options: {
   );
   return {
     add: () => open({ kind: "add" }),
-    edit: (name: string, config: McpServerConfig) => open({ kind: "edit", name, config }),
+    edit: (name: string, config: McpServerConfig, projectId?: ProjectId) =>
+      open({ kind: "edit", name, config, projectId }),
     importServer: (server: AgentMcpServer, name: string) => open({ kind: "import", name, server }),
     dialog,
   };
@@ -91,13 +93,11 @@ export function useMcpServerDialog(options: {
 function McpServerForm({
   mode,
   environmentId,
-  names,
   onAdded,
   onClose,
 }: {
   readonly mode: McpServerFormMode;
   readonly environmentId: EnvironmentId;
-  readonly names: ReadonlySet<string>;
   readonly onAdded?: (name: string, config: McpServerConfig) => void;
   readonly onClose: () => void;
 }) {
@@ -106,13 +106,9 @@ function McpServerForm({
   const formId = useId();
   const save = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, { reportFailure: false });
-  const [draft, setDraft] = useState(() =>
-    initialDraft(
-      mode,
-      appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.eagerMcpServers ??
-        [],
-    ),
-  );
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const names = new Set(siblingServerNames(settings, mode));
+  const [draft, setDraft] = useState(() => initialDraft(mode, settings));
   const startup = mcpStartupChoice(useManagedPolicy(environmentId));
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -142,10 +138,10 @@ function McpServerForm({
       signOut: (input) => signOut({ environmentId, input }),
       save: (patch) => save({ environmentId, input: { patch } }),
       hasServer: (server) =>
-        Object.hasOwn(
-          appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.mcpServers ?? {},
-          server,
-        ),
+        siblingServerNames(
+          appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)),
+          mode,
+        ).includes(server),
       canSetStartup: startup === "editable",
     });
     setSaving(false);
@@ -180,7 +176,7 @@ function McpServerForm({
           {mode.kind === "import" ? (
             <T>Every agent gets it from T3 Code. The agent's own config stays as it is.</T>
           ) : (
-            <T>Every agent in this environment gets it.</T>
+            m(mode.kind === "edit" && mode.projectId ? PROJECT_AGENTS_NOTE : EVERY_AGENT_NOTE)
           )}
         </DialogDescription>
       </DialogHeader>

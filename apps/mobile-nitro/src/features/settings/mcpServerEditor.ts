@@ -5,6 +5,7 @@ import {
   type McpServerDraft,
   type McpServerFormMode,
   saveServerDraft,
+  siblingServerNames,
   takenServerNames,
 } from "@t3tools/client-runtime/mcp-server-form";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -46,8 +47,7 @@ export function startMcpServerEditor(target: McpServerEditorTarget): void {
     id: ++editors,
     draft: initialDraft(
       target.mode,
-      appAtomRegistry.get(serverEnvironment.settingsValueAtom(target.environmentId))
-        ?.eagerMcpServers ?? [],
+      appAtomRegistry.get(serverEnvironment.settingsValueAtom(target.environmentId)),
     ),
     attempted: false,
     saving: false,
@@ -118,10 +118,10 @@ export function saveMcpServerEditor({ environmentId, mode, draft }: McpServerEdi
         quiet,
       ),
     hasServer: (server) =>
-      Object.hasOwn(
-        appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.mcpServers ?? {},
-        server,
-      ),
+      siblingServerNames(
+        appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)),
+        mode,
+      ).includes(server),
     canSetStartup:
       mcpStartupChoice(
         appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.managedPolicy,

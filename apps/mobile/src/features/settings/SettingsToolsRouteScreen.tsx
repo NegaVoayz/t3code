@@ -22,6 +22,7 @@ import {
   projectMcpServerConfigs,
   removeMcpServer,
   removeMcpServerCopy,
+  saveMcpServerPatch,
   type McpServerFailure,
   type McpServerSource,
 } from "@t3tools/client-runtime/tools-settings";
@@ -238,6 +239,12 @@ function EnvironmentTools(props: {
             editDisabledReason={writeDisabledReason}
             lockedReason={lockedReason}
             onSignIn={setSigningIn}
+            {...(props.target.serverConfig.environment.capabilities.projectMcpServerEdits
+              ? {
+                  onEdit: (name, config) =>
+                    openForm({ kind: "edit", name, config, projectId: project.id }),
+                }
+              : {})}
           />
         );
       })}
@@ -625,7 +632,9 @@ function McpServerRow(props: {
           void run(() =>
             save({
               environmentId: props.environmentId,
-              input: { patch: { mcpServers: { [server.name]: { ...config, enabled: true } } } },
+              input: {
+                patch: saveMcpServerPatch(server.name, { ...config, enabled: true }, project?.id),
+              },
             }),
           ),
         primary: true,
