@@ -85,6 +85,18 @@ export interface IssuedBearerSession {
 
 // MCP client tokens are restricted to /mcp; HTTP API and WebSocket RPC would bypass their access cap.
 const MCP_CLIENT_SUBJECT = "mcp-client";
+const MCP_INTEGRATION_PREFIX = "mcp-integration:";
+const MCP_INTEGRATION_MODE = "approval-required";
+
+export const McpIntegrationId = Schema.String.check(
+  Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/),
+);
+
+const isMcpIntegrationId = Schema.is(McpIntegrationId);
+const mcpIntegrationId = (subject: string) =>
+  subject.startsWith(MCP_INTEGRATION_PREFIX)
+    ? subject.slice(MCP_INTEGRATION_PREFIX.length)
+    : undefined;
 const MCP_CLIENT_SESSION_TTL = Duration.days(30);
 // A peer link's session moves back out to its full lifetime when a call finds it this far
 // short, so a used link never expires and a busy one writes at most once per step.
@@ -100,6 +112,7 @@ export interface McpClientSession {
   readonly sessionId: AuthSessionId;
   readonly label: string;
   readonly access: AuthMcpClientAccess;
+  readonly integrationId?: string | undefined;
   /** Another T3 Code environment's link, whose work here stays within it. */
   readonly peerLink: boolean;
   /** When a peer link's session ends unless it is used again; the linking side keeps this. */
@@ -599,6 +612,7 @@ export class EnvironmentAuth extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<AuthPairingLink>, ServerAuthInternalError>;
     readonly revokePairingLink: (id: string) => Effect.Effect<boolean, ServerAuthInternalError>;
     readonly issueSession: (input?: {
+      readonly integrationId?: string | undefined;
       readonly ttl?: Duration.Duration;
       readonly subject?: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
@@ -721,7 +735,7 @@ function toBootstrapExchangeError(
 }
 
 const rejectMcpClientAudience = <S extends { readonly subject: string }>(session: S) =>
-  session.subject === MCP_CLIENT_SUBJECT
+  session.subject === MCP_CLIENT_SUBJECT || mcpIntegrationId(session.subject) !== undefined
     ? Effect.fail(
         new ServerAuthInvalidCredentialError({
           diagnostic: "MCP client sessions are only accepted by the MCP endpoint.",
@@ -1378,12 +1392,28 @@ export const make = Effect.gen(function* () {
       );
     });
 
-  const issueSession: EnvironmentAuth["Service"]["issueSession"] = (input) =>
-    sessions
+  const issueSession: EnvironmentAuth["Service"]["issueSession"] = (input) => {
+    const integrationId = input?.integrationId;
+    const subject =
+      integrationId === undefined
+        ? (input?.subject ?? DEFAULT_SESSION_SUBJECT)
+        : `${MCP_INTEGRATION_PREFIX}${integrationId}`;
+    if (integrationId !== undefined && !isMcpIntegrationId(integrationId))
+      return Effect.fail(
+        new ServerAuthSessionTokenIssueError({
+          cause: "Invalid integration id.",
+        }),
+      );
+    return sessions
       .issue({
-        subject: input?.subject ?? DEFAULT_SESSION_SUBJECT,
+        subject,
         method: "bearer-access-token",
-        scopes: input?.scopes ?? AuthStandardClientScopes,
+        ...(integrationId === undefined
+          ? { scopes: input?.scopes ?? AuthStandardClientScopes }
+          : {
+              scopes: mcpClientScopes(MCP_INTEGRATION_MODE),
+              runtimeModeCeiling: MCP_INTEGRATION_MODE,
+            }),
         client: {
           ...(input?.label ? { label: input.label } : {}),
           deviceType: "bot",
@@ -1398,7 +1428,7 @@ export const make = Effect.gen(function* () {
               token: issued.token,
               method: "bearer-access-token",
               scopes: issued.scopes,
-              subject: input?.subject ?? DEFAULT_SESSION_SUBJECT,
+              subject,
               client: issued.client,
               expiresAt: DateTime.toUtc(issued.expiresAt),
             }) satisfies IssuedBearerSession,
@@ -1406,6 +1436,7 @@ export const make = Effect.gen(function* () {
         Effect.mapError((cause) => new ServerAuthSessionTokenIssueError({ cause })),
         Effect.withSpan("EnvironmentAuth.issueSession"),
       );
+  };
 
   const listSessions: EnvironmentAuth["Service"]["listSessions"] = () =>
     sessions.listActive().pipe(
@@ -1666,7 +1697,13 @@ export const make = Effect.gen(function* () {
       mapSessionVerificationErrors,
       Effect.flatMap(
         Effect.fnUntraced(function* (session) {
-          if (session.subject !== MCP_CLIENT_SUBJECT || session.method !== "bearer-access-token") {
+          const id = mcpIntegrationId(session.subject);
+          const integration =
+            id !== undefined && session.runtimeModeCeiling === MCP_INTEGRATION_MODE;
+          if (
+            !(integration || session.subject === MCP_CLIENT_SUBJECT) ||
+            session.method !== "bearer-access-token"
+          ) {
             return yield* new ServerAuthInvalidCredentialError({
               diagnostic: "Only MCP client sessions are accepted here.",
             });
@@ -1674,6 +1711,7 @@ export const make = Effect.gen(function* () {
           const client = {
             sessionId: session.sessionId,
             label: session.client.label ?? "MCP client",
+            ...(integration ? { integrationId: id } : {}),
             access: session.scopes.includes(AuthOrchestrationOperateScope)
               ? (session.runtimeModeCeiling ?? "approval-required")
               : "read-only",

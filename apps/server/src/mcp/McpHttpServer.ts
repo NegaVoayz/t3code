@@ -58,6 +58,8 @@ import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
+import * as IntegrationRequests from "./McpIntegrationRequests.ts";
+import * as McpIntegrationToolkit from "./McpIntegrationToolkit.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import * as McpWebhookTransport from "./McpWebhookTransport.ts";
@@ -437,7 +439,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
-      linkedEnvironments,
+      linkedEnvironments: limited.client?.integrationId === undefined && linkedEnvironments,
       agentFeedback,
       workflows,
       origin,
@@ -1948,8 +1950,31 @@ export const layerMilestoneEvents = Layer.effectDiscard(
   Layer.provide(layerWebhookTransport),
 );
 
+const layerIntegrationGate = McpServer.visibility(
+  Effect.fnUntraced(function* (options: McpServer.MiddlewareOptions) {
+    const scope = yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext);
+    const integration = Option.getOrUndefined(scope)?.client?.integrationId;
+    return McpIntegrationToolkit.allows(integration !== undefined, options.method, options.target);
+  }),
+  { global: true },
+);
+
+const layerIntegrationRegistry = McpServer.middleware()(
+  Effect.gen(function* () {
+    const store = IntegrationRequests.McpIntegrationRequests;
+    const registry = yield* store;
+    return (effect) => effect.pipe(Effect.provideService(store, registry));
+  }),
+  { global: true },
+).pipe(Layer.provide(IntegrationRequests.layer));
+
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
-    Layer.provide(ToolFailures.layer),
-  ),
+  Layer.mergeAll(
+    layerTools,
+    layerToolSearch,
+    layerMilestoneEvents,
+    layerIntegrationGate,
+    layerIntegrationRegistry,
+    toolkitRegistration(McpIntegrationToolkit.toolkit, McpIntegrationToolkit.handlers),
+  ).pipe(Layer.provide(ToolFailures.layer)),
 );
