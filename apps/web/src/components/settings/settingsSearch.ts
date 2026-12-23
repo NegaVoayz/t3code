@@ -35,6 +35,7 @@ export type SettingsPath =
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/worktrees"
+  | "/settings/account"
   | "/settings/connections"
   | "/settings/access"
   | "/settings/secrets"
@@ -120,6 +121,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
+  "/settings/account": msg("Account"),
   "/settings/connections": msg("Environments"),
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
@@ -175,7 +177,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
+    paths: ["/settings/account", "/settings/connections", "/settings/access", "/settings/secrets"],
   },
   {
     heading: msg("More"),
@@ -185,15 +187,17 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
 ];
 
 /**
- * Sidebar groups. Secrets shows only when some environment's server enables secret providers, and
- * Tools when an environment has MCP servers to manage or the Labs gateway on.
+ * Sidebar groups. Account shows only with cloud config, Secrets only when some environment's
+ * server enables secret providers, and Tools when an environment has MCP servers to manage or the
+ * Labs gateway on.
  */
 export function settingsNavGroups(
   hasSecretProvidersEnvironment: boolean,
   hasMcpGatewayEnvironment: boolean,
+  hasCloudPublicConfig: boolean,
 ) {
   return NAV_GROUPS_BY_AVAILABILITY[
-    `${hasSecretProvidersEnvironment ? 1 : 0}${hasMcpGatewayEnvironment ? 1 : 0}`
+    `${hasSecretProvidersEnvironment ? 1 : 0}${hasMcpGatewayEnvironment ? 1 : 0}${hasCloudPublicConfig ? 1 : 0}`
   ]!;
 }
 
@@ -205,10 +209,14 @@ const navGroupsWithout = (hidden: ReadonlySet<string>) =>
 
 /** Built once per combination, so the sidebar gets a stable list. */
 const NAV_GROUPS_BY_AVAILABILITY: Readonly<Record<string, ReturnType<typeof navGroupsWithout>>> = {
-  "11": navGroupsWithout(new Set()),
-  "10": navGroupsWithout(new Set(["/settings/tools"])),
-  "01": navGroupsWithout(new Set(["/settings/secrets"])),
-  "00": navGroupsWithout(new Set(["/settings/secrets", "/settings/tools"])),
+  "111": navGroupsWithout(new Set()),
+  "101": navGroupsWithout(new Set(["/settings/tools"])),
+  "011": navGroupsWithout(new Set(["/settings/secrets"])),
+  "001": navGroupsWithout(new Set(["/settings/secrets", "/settings/tools"])),
+  "110": navGroupsWithout(new Set(["/settings/account"])),
+  "100": navGroupsWithout(new Set(["/settings/account", "/settings/tools"])),
+  "010": navGroupsWithout(new Set(["/settings/account", "/settings/secrets"])),
+  "000": navGroupsWithout(new Set(["/settings/account", "/settings/secrets", "/settings/tools"])),
 };
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
@@ -1667,6 +1675,38 @@ const SETTINGS_SEARCH_ITEMS = [
     wslAvailableOnly: true,
   },
   {
+    id: "account",
+    title: msg("Account"),
+    to: "/settings/account",
+    searchTerms: [
+      msg("t3 account profile security sign in sign out login password passkey email clerk"),
+    ],
+    cloudOnly: true,
+  },
+  {
+    id: "account-t3-connect",
+    title: msg("T3 Connect"),
+    to: "/settings/account",
+    searchTerms: [
+      msg("t3 connect registered servers environments host spaces deregister tunnels usage limit"),
+    ],
+    cloudOnly: true,
+  },
+  {
+    id: "account-t3-chat",
+    title: msg("T3 Chat"),
+    to: "/settings/account",
+    searchTerms: [msg("link unlink subscription pro premier extra tunnels upgrade")],
+    cloudOnly: true,
+  },
+  {
+    id: "account-mobile-clients",
+    title: msg("Mobile clients"),
+    to: "/settings/account",
+    searchTerms: [msg("phone ios android push notifications live activities devices")],
+    cloudOnly: true,
+  },
+  {
     id: "t3-connect",
     localEnvironmentOnly: true,
     title: msg("T3 Connect"),
@@ -1808,6 +1848,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/devices": null,
   "/settings/source-control": "environment-defaults",
   "/settings/worktrees": "project-defaults",
+  "/settings/account": null,
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
