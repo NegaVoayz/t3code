@@ -1,3 +1,4 @@
+import * as TmpFs from "node:fs";
 import {
   ApplicationEventMetadata,
   ApplicationProjectEvent,
@@ -920,13 +921,18 @@ const makeEventStore = Effect.gen(function* () {
     readonly afterSequence: number;
     readonly throughSequence: number;
     readonly skipUnknownEventTypes?: boolean;
+    readonly tmpSlow?: () => boolean;
   }): Stream.Stream<ApplicationStoredEvent, OrchestrationEventStoreError> =>
     Stream.paginate(input.afterSequence, (afterSequence) =>
-      readApplicationRows({
+      Effect.gen(function* () {
+        if (afterSequence === input.afterSequence || !input.tmpSlow?.()) return;
+        TmpFs.appendFileSync("/tmp/tmp-log", "\n" + "TMP slow read page2 waiting");
+        while (!TmpFs.existsSync("/tmp/go-page2")) yield* Effect.sleep(10);
+      }).pipe(Effect.andThen(readApplicationRows({
         afterSequence,
         throughSequence: input.throughSequence,
         limit: READ_PAGE_SIZE,
-      }).pipe(
+      }))).pipe(
         Effect.mapError(
           toPersistenceSqlError("OrchestrationEventStore.readApplicationEvents:query"),
         ),
@@ -957,15 +963,23 @@ const makeEventStore = Effect.gen(function* () {
     );
 
   const streamProjectedApplicationEvents: OrchestrationEventStore["Service"]["streamProjectedApplicationEvents"] =
-    (input) =>
-      replayAndBufferProjectedLiveEvents<
+    (input) => {
+      let tmpSlow = false;
+      return replayAndBufferProjectedLiveEvents<
         ApplicationStoredEvent,
         ReturnType<typeof input.project>,
         OrchestrationEventStoreError,
         never
       >({
         subscribe: PubSub.subscribe(committedEvents),
-        latestSequence: latestApplicationSequence,
+        latestSequence: Effect.gen(function* () {
+          if (TmpFs.existsSync("/tmp/gap2")) {
+            TmpFs.rmSync("/tmp/gap2");
+            tmpSlow = true;
+            TmpFs.appendFileSync("/tmp/tmp-log", "\n" + "TMP slow read latest waiting");
+            while (!TmpFs.existsSync("/tmp/go-latest")) yield* Effect.sleep(10);
+          }
+        }).pipe(Effect.andThen(latestApplicationSequence)),
         afterSequence: input.afterSequence ?? 0,
         project: input.project,
         ...(input.filter === undefined ? {} : { filter: input.filter }),
@@ -973,6 +987,7 @@ const makeEventStore = Effect.gen(function* () {
           catchUpApplicationEvents({
             afterSequence: input?.afterSequence ?? 0,
             throughSequence,
+            tmpSlow: () => tmpSlow,
           }),
       }).pipe(
         Stream.catchTag("LiveStreamBufferError", (cause) =>
@@ -981,6 +996,7 @@ const makeEventStore = Effect.gen(function* () {
           ),
         ),
       );
+    };
 
   const streamApplicationEvents: OrchestrationEventStore["Service"]["streamApplicationEvents"] = (
     input,
