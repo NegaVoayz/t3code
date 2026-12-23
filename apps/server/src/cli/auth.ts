@@ -290,7 +290,14 @@ const connectDeviceCommand = Command.make("connect-device").pipe(
   ]),
 );
 
+const mcpIntegrationFlag = Flag.String("mcp-integration").pipe(
+  Flag.withSchema(EnvironmentAuth.McpIntegrationId),
+  Flag.withDescription("Issue a launch and send credential for this integration."),
+  Flag.optional,
+);
+
 const sessionIssueCommand = Command.make("issue", {
+  mcpIntegration: mcpIntegrationFlag,
   ...authLocationFlags,
   scopes: authScopesFlag(AuthStandardClientScopes),
   ttl: ttlFlag,
@@ -307,6 +314,9 @@ const sessionIssueCommand = Command.make("issue", {
         Effect.gen(function* () {
           const issued = yield* environmentAuth.issueSession({
             scopes: flags.scopes,
+            ...(Option.isSome(flags.mcpIntegration)
+              ? { integrationId: flags.mcpIntegration.value }
+              : {}),
             ...(Option.isSome(flags.ttl) ? { ttl: flags.ttl.value } : {}),
             ...(Option.isSome(flags.label) ? { label: flags.label.value } : {}),
             ...(Option.isSome(flags.subject) ? { subject: flags.subject.value } : {}),

@@ -156,3 +156,25 @@ also serves the files that page loads (styles, scripts, images, media, fonts and
 the page's own folder and the folders below it. It serves no hidden file, and no file that a link
 in that folder points to outside it. Because `filesystem:read` is checked only at mint time, an
 issued URL remains valid until it expires even if the session or grant is revoked.
+
+## Host-enrolled MCP integrations
+
+A host administrator issues a bearer credential for a stable integration identity. The identity owns only its own launch and send requests, across credential replacement and server restarts. MCP authorization still checks the caller's mode and the target. The integration cannot use other MCP capabilities, ordinary session routes, or peer forwarding.
+
+```mermaid
+flowchart LR
+    Host["Host administrator"]
+    Session["Environment auth"]
+    Gateway["External MCP integration"]
+    MCP["MCP authorization"]
+    Requests["Integration request registry"]
+    Receipts["Orchestration command receipts and projections"]
+    Host -->|Issue or revoke credential| Session
+    Gateway -->|Credential and operation| MCP
+    Session -->|Verified stable identity| MCP
+    MCP -->|Reserve payload or read status| Requests
+    MCP -->|Authorized launch or send| Receipts
+    Requests -->|Read durable outcome| Receipts
+```
+
+The request registry binds an operation and client key to one payload. Orchestration commits the accepted work and its receipt together, so a lost response leaves durable evidence. A lookup reads that evidence without starting or resuming work.

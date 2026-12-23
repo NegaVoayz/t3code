@@ -53,3 +53,17 @@ t3 thread list
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
+
+## Host-enrolled gateway integration
+
+On the host, issue an integration bearer credential. Use the same `--base-dir` as the server if it has a custom home directory.
+
+```sh
+t3 auth session issue --mcp-integration my-gateway --json
+```
+
+Send the token as `Authorization: Bearer <token>` to the existing `/mcp` endpoint. The credential permits `t3_thread_launch`, `t3_thread_send`, and `t3_request_lookup` in Supervised mode, subject to host policy. Use a distinct integration ID for each gateway that should have its own request history.
+
+Supply a `clientRequestId` when launching or sending. After an uncertain response, call `t3_request_lookup` with that ID and `operation: "launch"` or `operation: "send"`. A lookup returns `not_found`, `pending`, `accepted`, or `rejected` and any available thread, run, and message identifiers. Acceptance means T3 committed the work. The run may still be queued, deferred, or awaiting approval. If the request needs to be retried, use the same ID and payload. T3 refuses a different payload for the same key.
+
+To rotate the credential, issue another with the same integration ID, update the gateway, and run `t3 auth session revoke <old-session-id>`. The new credential can look up the integration's earlier requests.
