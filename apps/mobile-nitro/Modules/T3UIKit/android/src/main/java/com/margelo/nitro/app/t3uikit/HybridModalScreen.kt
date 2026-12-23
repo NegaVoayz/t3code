@@ -54,10 +54,14 @@ private constructor(
     onDismiss = listener
   }
 
+  private val tid = System.identityHashCode(this) % 1000
   override fun dismiss() {
+    SheetTrace.log("$tid dismiss() has=${dialogFragment != null} by ${SheetTrace.caller()}")
     wantsPresented = false
     mainHandler.post {
-      val current = dialogFragment ?: return@post
+      val current = dialogFragment
+      SheetTrace.log("$tid D-run has=${current != null} added=${current?.isAdded}")
+      if (current == null) return@post
       dialogFragment = null
       if (current.isAdded) current.dismissAllowingStateLoss()
     }
@@ -80,8 +84,10 @@ private constructor(
   }
 
   private fun presentIfNeeded() {
+    val act = runCatching { AndroidHost.activity }.getOrNull()
+    SheetTrace.log("$tid P-run wants=$wantsPresented has=${dialogFragment != null} act=${act != null} saved=${act?.supportFragmentManager?.isStateSaved} att=${nativeState.view.isAttachedToWindow}")
     if (!wantsPresented || dialogFragment != null) return
-    val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return
+    val activity = act ?: return
     val manager = activity.supportFragmentManager
     if (manager.isStateSaved) return
     val fragment: DialogFragment =
@@ -95,6 +101,7 @@ private constructor(
   }
 
   internal fun handleUserDismissed(closed: DialogFragment) {
+    SheetTrace.log("$tid userDismissed same=${dialogFragment === closed} cfg=${closed.activity?.isChangingConfigurations} act=${closed.activity != null}")
     if (dialogFragment !== closed) return
     dialogFragment = null
     // A theme switch, rotation or fold recreates the Activity and tears the dialog down with it.
@@ -105,6 +112,7 @@ private constructor(
   }
 
   override fun onActivityAttached(activity: FragmentActivity) {
+    SheetTrace.log("$tid activityAttached wants=$wantsPresented")
     mainHandler.post { presentIfNeeded() }
   }
 
@@ -117,11 +125,13 @@ private constructor(
     nativeState.view.addOnAttachStateChangeListener(
       object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
+          SheetTrace.log("$tid ATTACH by ${SheetTrace.caller()}")
           wantsPresented = true
           mainHandler.post { presentIfNeeded() }
         }
 
         override fun onViewDetachedFromWindow(v: View) {
+          SheetTrace.log("$tid DETACH")
           dismiss()
         }
       },
@@ -292,5 +302,48 @@ class FullScreenModalFragment : DialogFragment() {
   override fun onDismiss(dialog: DialogInterface) {
     super.onDismiss(dialog)
     owner?.handleUserDismissed(this)
+  }
+}
+
+// TEMPORARY instrumentation: on-screen event trace (the device pool has no logcat).
+object SheetTrace {
+  private val lines = ArrayDeque<String>()
+  private val start = android.os.SystemClock.uptimeMillis()
+  private val handler = Handler(Looper.getMainLooper())
+
+  fun caller(): String =
+    Throwable().stackTrace.drop(2).filter { !it.className.startsWith("android.view.View") || it.methodName.contains("remove") || it.methodName.contains("add") }
+      .take(5).joinToString("<") { it.className.substringAfterLast('.') + "." + it.methodName }
+
+  fun log(message: String) {
+    val stamp = android.os.SystemClock.uptimeMillis() - start
+    android.util.Log.d("SheetTrace", message)
+    lines.addLast("$stamp $message")
+    while (lines.size > 40) lines.removeFirst()
+    handler.post { render() }
+  }
+
+  private fun render() {
+    val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return
+    val decor = activity.window.decorView as? ViewGroup ?: return
+    var label = decor.findViewWithTag<android.widget.TextView>("sheet-trace")
+    if (label == null) {
+      label = android.widget.TextView(activity).apply {
+        tag = "sheet-trace"
+        textSize = 7f
+        setTextColor(0xFFFFFFFF.toInt())
+        setBackgroundColor(0xE0000000.toInt())
+        elevation = 1000f
+      }
+      decor.addView(
+        label,
+        android.widget.FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          Gravity.TOP,
+        ),
+      )
+    }
+    label.text = lines.joinToString("\n")
   }
 }
