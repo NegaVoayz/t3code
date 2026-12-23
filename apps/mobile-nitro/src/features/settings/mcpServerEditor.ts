@@ -9,7 +9,7 @@ import {
   takenServerNames,
 } from "@t3tools/client-runtime/mcp-server-form";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { mcpStartupChoice } from "@t3tools/client-runtime/tools-settings";
+import { canSetMcpStartup } from "@t3tools/client-runtime/tools-settings";
 import type { McpServerConfig } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
@@ -122,9 +122,8 @@ export function saveMcpServerEditor({ environmentId, mode, draft }: McpServerEdi
         appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)),
         mode,
       ).includes(server),
-    canSetStartup:
-      mcpStartupChoice(
-        appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.managedPolicy,
-      ) === "editable",
+    canSetStartup: canSetMcpStartup(
+      appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.managedPolicy,
+    ),
   });
 }

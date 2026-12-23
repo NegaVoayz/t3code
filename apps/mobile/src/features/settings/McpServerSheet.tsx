@@ -24,7 +24,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { mcpStartupChoice } from "@t3tools/client-runtime/tools-settings";
+import { canSetMcpStartup } from "@t3tools/client-runtime/tools-settings";
 import type { McpServerConfig } from "@t3tools/contracts/agentTools";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react-native";
@@ -63,7 +63,7 @@ export function McpServerSheet(props: {
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, quiet);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const names = siblingServerNames(settings, mode);
-  const startup = mcpStartupChoice(
+  const canSetStartup = canSetMcpStartup(
     useAtomValue(serverEnvironment.configValueAtom(environmentId))?.managedPolicy,
   );
   const [draft, setDraft] = useState(() => initialDraft(mode, settings));
@@ -114,7 +114,7 @@ export function McpServerSheet(props: {
           appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)),
           mode,
         ).includes(server),
-      canSetStartup: startup === "editable",
+      canSetStartup,
     });
     if (result === null) {
       setSaving(false);
@@ -310,12 +310,12 @@ export function McpServerSheet(props: {
             />
           </ListSection>
         </View>
-        {http || startup === null ? null : (
+        {http ? null : (
           <ListSection footer={m(STARTUP_HINT)}>
             <ListToggleRow
               label={m(STARTUP_LABEL)}
               value={draft.eager}
-              disabled={saving || startup === "locked"}
+              disabled={saving || !canSetStartup}
               onValueChange={(eager) => update({ eager })}
             />
           </ListSection>

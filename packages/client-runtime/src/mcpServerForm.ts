@@ -49,7 +49,7 @@ export interface McpServerDraft {
   readonly args: string;
   /** The saved arguments, kept exactly while the text above is unchanged. */
   readonly savedArgs?: ReadonlyArray<string>;
-  /** Starts with every Claude session, not on first use. Command servers only. */
+  /** Starts with every session, not on first use. Command servers only. */
   readonly eager: boolean;
   readonly url: string;
   readonly variables: ReadonlyArray<McpVariableDraft>;
@@ -108,9 +108,9 @@ export function initialDraft(
   }
 }
 
-export const STARTUP_LABEL = msg("Start with every Claude session");
+export const STARTUP_LABEL = msg("Start with every session");
 export const STARTUP_HINT = msg(
-  "Claude otherwise starts it the first time it uses one of its tools. Turn this on for a server that watches files or opens a port.",
+  "Claude and Codex otherwise start it when they first use one of its tools. Turn this on for a server that watches files or opens a port.",
 );
 
 /** The names a draft can't take: every server's on the environment, except the one being edited. */

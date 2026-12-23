@@ -86,13 +86,18 @@ to get a new list. Each session has its own process, so the server can ask for c
 when it starts. If a connected server exits, the next call starts a new process. If startup
 fails, open the command palette and select **Restart agent session**, or start a new thread.
 
-Servers Claude loads from its own config start as Claude starts them; add one to T3 Code to start it
-on demand. Claude also handles startup for T3 Code's servers if an administrator manages MCP servers,
+Codex also starts your T3 Code command servers on demand. It needs a thread open in the same folder to
+have read the server's tools, so the first thread in a folder or worktree starts them. This needs
+Codex 0.172 or later. Other agents start them with every session.
+
+Servers an agent loads from its own config start as that agent starts them; add one to T3 Code to
+start it on demand. Claude also handles startup for T3 Code's servers if an administrator manages MCP servers,
 your settings allow or deny specific servers, your project sets `env` in Claude settings, or launch
 flags change which servers or settings Claude loads.
 
 If a server must start right away, such as to watch files or open a port, edit it in Settings → Tools
-and turn on **Start with every Claude session**. A server only one project uses has its
+and turn on **Start with every session**. Do the same for a server that reads `T3CODE_THREAD_ID`:
+Codex can't pass it to one that starts on demand. A server only one project uses has its
 own choice; select the project first.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and

@@ -13,7 +13,7 @@ import {
   type McpServerDraft,
   type McpVariableDraft,
 } from "@t3tools/client-runtime/mcp-server-form";
-import { mcpStartupChoice } from "@t3tools/client-runtime/tools-settings";
+import { canSetMcpStartup } from "@t3tools/client-runtime/tools-settings";
 import { msg } from "gt-i18n";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
@@ -65,7 +65,7 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const { id, mode, draft, saving } = editor;
   const names = useServerNames(editor);
-  const startup = mcpStartupChoice(
+  const canSetStartup = canSetMcpStartup(
     useAtomValue(serverEnvironment.configValueAtom(editor.environmentId))?.managedPolicy,
   );
   const [failure, setFailure] = useState<string | null>(null);
@@ -245,12 +245,12 @@ function McpServerForm({ editor }: { readonly editor: Editor }) {
             }}
           />
         </GroupedSection>
-        {http || startup === null ? null : (
+        {http ? null : (
           <GroupedSection key="startup" footer={m(STARTUP_HINT)}>
             <ToggleRow
               title={m(STARTUP_LABEL)}
               value={draft.eager}
-              disabled={saving || startup === "locked"}
+              disabled={saving || !canSetStartup}
               onChange={(eager) => update({ eager })}
             />
           </GroupedSection>

@@ -1836,6 +1836,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
                   { name: "T3CODE_THREAD_ID", value: "stale", sensitive: false },
                 ],
               },
+              eager: true,
             },
             {
               name: "managed",
@@ -1948,11 +1949,10 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         args: ["shared.js"],
         env: { SOURCE: "pilot", T3CODE_THREAD_ID: `thread-${scenario}`, T3CODE_MCP_SERVER: "1" },
       });
-      assert.deepEqual(config["mcp_servers.managed"], {
-        command: "node",
-        args: [],
-        env: { T3CODE_THREAD_ID: `thread-${scenario}`, T3CODE_MCP_SERVER: "1" },
-      });
+      // One not set to start with every session is left for Codex to start on first use.
+      const managed = config["mcp_servers.managed"] as typeof devtools;
+      assert.deepEqual(managed.env, { T3CODE_MCP_SERVER: "1" });
+      assert.equal(managed.startup_timeout_sec, devtools.startup_timeout_sec);
       assert.deepEqual(config["mcp_servers.switched"], {
         url: "https://example.com/mcp",
         http_headers: {},

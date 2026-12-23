@@ -173,7 +173,6 @@ export const prepareClaudeStdio = Effect.fn("ClaudeAdapter.prepareStdio")(
     session: McpProviderSessionConfig;
     options: ClaudeAgentSdkQueryOptions;
     routes: StdioRoutes;
-    eager: ReadonlyArray<string>;
     directory: string;
     unit: string | undefined;
     cliMarker?: string | undefined;
@@ -182,7 +181,7 @@ export const prepareClaudeStdio = Effect.fn("ClaudeAdapter.prepareStdio")(
     track?: (pid: number) => void | (() => void);
     unscoped?: (pid: number) => void | (() => void);
   }) {
-    const { session, options, routes, eager, directory, unit } = input;
+    const { session, options, routes, directory, unit } = input;
     const { cwd, env, settings = {}, mcpServers } = options;
     if (
       !cwd ||
@@ -216,8 +215,8 @@ export const prepareClaudeStdio = Effect.fn("ClaudeAdapter.prepareStdio")(
       ].some((key) => Object.hasOwn(options.extraArgs ?? {}, key))
     )
       return;
-    const commands = (session.tools?.servers ?? []).flatMap(({ name, transport }) =>
-      transport.type === "stdio" && !eager.includes(name) ? [{ name, transport }] : [],
+    const commands = (session.tools?.servers ?? []).flatMap(({ name, transport, eager }) =>
+      transport.type === "stdio" && !eager ? [{ name, transport }] : [],
     );
     if (commands.length === 0) return;
     const source = yield* claudeEnvironment(cwd, env, settings, options.managedSettings);

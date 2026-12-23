@@ -1839,10 +1839,8 @@ const CODEX_DIRECT_ONLY_T3_TOOLS = [...McpProviderSession.CODEX_DIRECT_ONLY_T3_T
 const BROWSER_MCP_START =
   /^(?:.*[\\/])?(?:npx|bunx|(?:pnpm|yarn)\ndlx|npm\nexec)\n(?:(?:-y|--yes|-q|--quiet|--bun|--)\n)*(?:@playwright\/mcp|chrome-devtools-mcp)(?:@[\w.^~-]+)?(?:\n|$)/;
 /**
- * Codex saves a server's tool list under its env and then starts it only when an agent calls it,
- * but a thread's id in the env hides that list from every other thread. These two never read the
- * id. All others keep it: servers made for T3 Code read it, and it ties a dev server that one of
- * them starts to its thread.
+ * Codex starts a server only when called once its tool list is saved, but it saves that by env, so a
+ * thread id there defeats it. Of the user's own servers, these two never read the id; others may.
  */
 const isBrowserMcpServer = (server: { readonly command?: unknown; readonly args?: unknown }) =>
   Array.isArray(server.args) &&
@@ -1853,7 +1851,7 @@ const isBrowserMcpServer = (server: { readonly command?: unknown; readonly args?
 /** One number per thread. Entries are never removed, so no number is given twice. */
 const browserThreads = new Map<ThreadId, number>();
 /**
- * Keeps a browser server private to its thread, as the id does for the others. Codex shares a
+ * Keeps a server without the id private to its thread, as the id does for the others. Codex shares a
  * server that speaks MCP 2026-07-28 between threads with equal settings for it. The start limit
  * counts for that, but not for the saved list, so each thread adds its number in microseconds to
  * the limit its config sets, or to Codex's 30 seconds.
@@ -2046,13 +2044,11 @@ function codexUserMcpServers(
               ...(threadId === null
                 ? {}
                 : {
-                    ...(isBrowserMcpServer(server.transport)
-                      ? {}
-                      : { [PortScanner.AGENT_THREAD_ENV]: threadId }),
+                    ...(server.eager ? { [PortScanner.AGENT_THREAD_ENV]: threadId } : {}),
                     [PortScanner.AGENT_MCP_SERVER_ENV]: "1",
                   }),
             },
-            ...(threadId !== null && isBrowserMcpServer(server.transport)
+            ...(threadId !== null && !server.eager
               ? { startup_timeout_sec: ownStartLimit(threadId) }
               : {}),
           }
