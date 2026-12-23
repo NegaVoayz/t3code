@@ -1,3 +1,4 @@
+import * as TmpFs from "node:fs";
 import * as Schema from "effect/Schema";
 import * as Arr from "effect/Array";
 import type * as Cause from "effect/Cause";
@@ -148,6 +149,7 @@ export const makeLiveStreamBudget = Effect.fn("makeLiveStreamBudget")(function* 
   const failed = yield* Deferred.make<never, LiveStreamBufferError>();
   const cleanupComplete = yield* Deferred.make<void>();
   let failure: LiveStreamBufferError | undefined;
+  const tmpBorn = Date.now();
   const retained = new Set<RetainedLiveItem<unknown>>();
   let retainedSerializedBytes = 0;
 
@@ -280,10 +282,12 @@ export const makeLiveStreamBudget = Effect.fn("makeLiveStreamBudget")(function* 
           release(inFlight);
           inFlight = [];
           yield* check;
-          const items = yield* Effect.raceFirst(source.pull, Deferred.await(failed)).pipe(
-            // Closing the source on overflow can interrupt its pull before `failed` settles the race.
-            Effect.tapCause(() => check),
-          );
+          if (TmpFs.existsSync("/tmp/gap1") && TmpFs.statSync("/tmp/gap1").mtimeMs > tmpBorn) {
+            TmpFs.appendFileSync("/tmp/tmp-log", "\n" + "TMP gap1 waiting");
+            while (TmpFs.existsSync("/tmp/gap1") && !failure) yield* Effect.sleep(10);
+            yield* Effect.sleep(50);
+          }
+          const items = yield* Effect.raceFirst(source.pull, Deferred.await(failed));
           inFlight = items;
           yield* check;
           return Arr.map(items, (item) => item.value);
@@ -491,3 +495,5 @@ export const replayAndBufferProjectedLiveEvents = <
       );
     }),
   );
+
+TmpFs.appendFileSync("/tmp/tmp-log", "\n" + "TMP build LSB.base.ts");
