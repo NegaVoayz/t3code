@@ -57,6 +57,24 @@ const ModalHost = registerView("ModalScreen", (props) => props.modal, {
   },
 });
 
+let traceModal: ModalScreen | undefined;
+export function sheetTrace(message: string) {
+  traceModal ??= new ModalScreen();
+  const stack = (new Error().stack ?? "")
+    .split("\n")
+    .slice(2, 7)
+    .map((line) => line.trim().split(" ")[1] ?? "?")
+    .join("<");
+  traceModal.presentation = `trace:${message} @${stack}`;
+}
+
+let lastTraced = "";
+export function sheetTraceChanged(message: string) {
+  if (message === lastTraced) return;
+  lastTraced = message;
+  sheetTrace(message);
+}
+
 export const isPresentedOptions = (options: SheetStackNavigationOptions) =>
   options.presentation !== undefined && options.presentation !== "card";
 
@@ -72,6 +90,7 @@ export function GroupStack(props: {
   useLayoutEffect(() => {
     stack.attachTo(parent);
     const subscription = stack.addOnPopListener((count) => {
+      sheetTrace(`groupPop ${count} ${stateKey}`);
       navigation.dispatch({ ...StackActions.pop(count), target: stateKey } as never);
     });
     return () => {
@@ -95,7 +114,13 @@ export function PresentedGroup(props: {
   const [modal] = useState(() => new ModalScreen());
   const size = useViewControllerSize(modal.viewController);
   // React detaches this ref before it tears down the content, so the snapshot still has it.
-  const dismissOnUnmount = useCallback(() => () => modal.dismiss(), [modal]);
+  const dismissOnUnmount = useCallback(
+    () => () => {
+      sheetTrace("unmount");
+      modal.dismiss();
+    },
+    [modal],
+  );
   return (
     <ModalHost
       modal={modal}

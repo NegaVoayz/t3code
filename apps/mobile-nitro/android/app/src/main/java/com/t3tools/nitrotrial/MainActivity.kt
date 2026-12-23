@@ -45,6 +45,7 @@ class MainActivity : NitroActivity() {
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    com.margelo.nitro.app.t3uikit.SheetTrace.log("ACT key ${event.keyCode} ${event.action}")
     if (HybridT3UIKit.handleHardwareKeyEvent(event)) return true
     return super.dispatchKeyEvent(event)
   }

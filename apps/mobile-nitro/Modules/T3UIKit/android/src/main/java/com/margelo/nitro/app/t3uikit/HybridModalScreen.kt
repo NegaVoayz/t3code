@@ -44,6 +44,9 @@ private constructor(
   internal val contentController = HybridViewController()
   override val viewController: HybridViewControllerSpec = contentController
   override var presentation: String = "formSheet"
+    set(value) {
+      if (value.startsWith("trace:")) SheetTrace.log("JS " + value.substring(6)) else field = value
+    }
   override var detents: DoubleArray = DoubleArray(0)
 
   private var onDismiss: Callback<() -> Unit>? = null
@@ -319,7 +322,7 @@ object SheetTrace {
     val stamp = android.os.SystemClock.uptimeMillis() - start
     android.util.Log.d("SheetTrace", message)
     lines.addLast("$stamp $message")
-    while (lines.size > 40) lines.removeFirst()
+    while (lines.size > 60) lines.removeFirst()
     handler.post { render() }
   }
 
@@ -330,7 +333,7 @@ object SheetTrace {
     if (label == null) {
       label = android.widget.TextView(activity).apply {
         tag = "sheet-trace"
-        textSize = 7f
+        textSize = 6f
         setTextColor(0xFFFFFFFF.toInt())
         setBackgroundColor(0xE0000000.toInt())
         elevation = 1000f

@@ -44,6 +44,8 @@ import {
   isPresentedOptions,
   type Presentation,
   PresentedGroup,
+  sheetTrace,
+  sheetTraceChanged,
   useViewControllerSize,
 } from "./createSheetStackNavigator.tsx";
 import {
@@ -246,6 +248,12 @@ function SheetSplitNavigator({
 
   useLayoutEffect(() => {
     const subscription = split.addOnPopListener((count) => {
+      sheetTrace(
+        `splitPop ${count} routes=${navigation
+          .getState()
+          .routes.map((route) => route.name)
+          .join(",")}`,
+      );
       const popped = navigation.getState().routes.slice(-count);
       const action = StackActions.pop(count);
       navigation.dispatch({ ...action, target: state.key });
@@ -316,6 +324,7 @@ function SheetSplitNavigator({
     groups.at(-1)?.push(route);
   }
   const [base = [], ...presented] = groups;
+  sheetTraceChanged(`render routes=${state.routes.map((route) => route.name).join(",")}`);
 
   const rootDetailKey = base[1]?.key ?? null;
   const top = base.at(-1);
@@ -545,6 +554,7 @@ function SheetSplitNavigator({
   }, [tabName, showSidebar, hideSidebar, showInspector, hideInspector, toggleInspector]);
 
   const dismissGroup = (rootKey: string) => {
+    sheetTrace(`dismissGroup ${rootKey}`);
     const current = navigation.getState();
     const index = current.routes.findIndex((route) => route.key === rootKey);
     if (index <= 0) return;
