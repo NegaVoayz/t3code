@@ -709,6 +709,11 @@ private final class SheetController: NSObject, UISearchResultsUpdating,
   private let onClosed: (SheetController) -> Void
   /// The searchable picker: a rail and a list that scroll on their own, over pinned options.
   private let hasIndependentLists: Bool
+  private weak var primaryScrollView: UIScrollView?
+  /// Content that fits only bounces while the keyboard is up, so a drag can still dismiss it.
+  private var keyboardVisible = false {
+    didSet { primaryScrollView?.alwaysBounceVertical = keyboardVisible }
+  }
 
   init(
     root: UIViewController, title: String, searchPlaceholder: String,
@@ -789,7 +794,17 @@ private final class SheetController: NSObject, UISearchResultsUpdating,
       sheet.prefersScrollingExpandsWhenScrolledToEdge = !hasIndependentLists
     }
     navigation.presentationController?.delegate = self
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(keyboardDidShow),
+      name: UIResponder.keyboardDidShowNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(keyboardDidHide),
+      name: UIResponder.keyboardDidHideNotification, object: nil)
   }
+
+  @objc private func keyboardDidShow() { keyboardVisible = true }
+
+  @objc private func keyboardDidHide() { keyboardVisible = false }
 
   func present() {
     topViewController()?.present(navigation, animated: true) { [weak self] in
@@ -819,7 +834,8 @@ private final class SheetController: NSObject, UISearchResultsUpdating,
       : (scrollViews.last ?? scrollViews[0])
     root.setContentScrollView(primary, for: .top)
     root.setContentScrollView(primary, for: .bottom)
-    primary.alwaysBounceVertical = true
+    primaryScrollView = primary
+    primary.alwaysBounceVertical = keyboardVisible
     primary.keyboardDismissMode = .onDrag
     for scrollView in scrollViews where scrollView !== primary {
       scrollView.showsVerticalScrollIndicator = false
